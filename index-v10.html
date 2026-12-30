@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>TRUST HIM?</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; background: #000; color: #e5e5e5; font-family: "Courier New", Courier, monospace; overflow: hidden; }
+    #grain { position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: 0.14; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 3px); }
+    #noiseCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 49; opacity: 0.08; }
+    #glitchFlash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 120; transition: opacity 0.08s linear; }
+
+    /* Orientation prompt for portrait mode on mobile */
+    #rotateOverlay {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      color: #fff;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      text-align: center;
+      padding: 24px;
+      letter-spacing: 3px;
+    }
+    #rotateOverlay .rotate-icon {
+      width: 56px;
+      height: 36px;
+      border: 2px solid #fff;
+      margin-bottom: 18px;
+      position: relative;
+      animation: tilt 1.8s infinite ease-in-out;
+    }
+    #rotateOverlay p {
+      font-size: 1rem;
+      line-height: 1.6;
+      color: #ccc;
+    }
+    @keyframes tilt {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(90deg); }
+    }
+    @media (orientation: portrait) and (max-width: 900px) {
+      #rotateOverlay { display: flex; }
+    }
+
+    .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px 24px; text-align: center; }
+    .screen.active { display: flex; }
+
+    .btn { background: transparent; color: #fff; border: 2px solid #fff; padding: 10px 28px; font-family: inherit; font-size: 1.1rem; letter-spacing: 3px; cursor: pointer; }
+    .btn:active, .btn:hover { background: #fff; color: #000; }
+    .btn-row { display: flex; gap: 20px; margin-top: 18px; }
+
+    #tapScreen .btn { border-color: #666; color: #ccc; }
+
+    #introBox { max-width: 720px; min-height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    #introText { max-width: 700px; font-size: 1.08rem; line-height: 1.65; letter-spacing: 1px; color: #e8e8e8; min-height: 56px; }
+    #introSub { max-width: 700px; font-size: 0.96rem; line-height: 1.55; letter-spacing: 0.5px; color: #9c9c9c; min-height: 36px; }
+    #surveyPrompt { display: none; flex-direction: column; align-items: center; }
+    #surveyPrompt h1 { font-size: 2rem; letter-spacing: 6px; margin-bottom: 8px; }
+
+    /* Horizontal (landscape) game layout */
+    #gameScreen {
+      flex-direction: row;
+      gap: clamp(20px, 5vw, 56px);
+      padding: 16px 32px;
+    }
+    #photoFrame {
+      width: min(44vw, 72vh);
+      height: min(44vw, 72vh);
+      border: 2px solid #333;
+      background: #050505;
+      overflow: hidden;
+      position: relative;
+      flex-shrink: 0;
+    }
+    #photoImg { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; filter: grayscale(100%) contrast(145%) brightness(92%); display: block; }
+    #gameControls {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 220px;
+    }
+    #questionTitle { font-size: clamp(1.4rem, 3.2vw, 2.1rem); letter-spacing: 5px; margin-bottom: 8px; }
+    #counter { position: fixed; top: 14px; right: 20px; font-size: 0.9rem; color: #666; letter-spacing: 2px; }
+
+    #resultScreen h2 { font-size: 1.9rem; letter-spacing: 4px; margin-bottom: 12px; }
+    #resultStats { color: #aaa; font-size: 1.05rem; margin-bottom: 24px; line-height: 1.6; }
+
+    /* Final dialogue outro */
+    #outroScreen { background: #000; padding: 20px 32px; z-index: 95; }
+    #outroBox { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 740px; width: 100%; }
+    #outroFrame {
+      width: min(260px, 40vw);
+      height: min(195px, 34vh);
+      border: 2px solid #444;
+      background: #060606;
+      overflow: hidden;
+      display: none;
+    }
+    #outroImg { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; filter: grayscale(100%) contrast(155%) brightness(90%); display: block; }
+    #outroSpeaker { font-size: 0.85rem; letter-spacing: 3px; color: #888; min-height: 20px; }
+    #outroText { font-size: 1.06rem; line-height: 1.65; color: #e5e5e5; min-height: 52px; }
+    #outroSub { font-size: 0.94rem; line-height: 1.5; color: #9c9c9c; min-height: 28px; }
+    #outroEnded { display: none; font-size: 2rem; letter-spacing: 7px; color: #fff; }
+    #outroRetryBtn { display: none; margin-top: 26px; }
+
+    #screamerScreen { background: #000; padding: 0; z-index: 100; }
+    #screamerImg { width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%) contrast(180%); animation: shake 0.06s infinite; }
+    #screamerBtn { position: fixed; bottom: 24px; z-index: 105; background: rgba(0,0,0,0.8); display: none; }
+
+    .shake-frame { animation: shake 0.07s infinite; }
+    @keyframes shake {
+      0% { transform: translate(2px, 1px); }
+      25% { transform: translate(-3px, -2px); }
+      50% { transform: translate(1px, -3px); }
+      75% { transform: translate(-2px, 3px); }
+      100% { transform: translate(3px, 1px); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="noiseCanvas"></canvas>
+  <div id="grain"></div>
+  <div id="glitchFlash"></div>
+
+  <div id="rotateOverlay">
+    <div class="rotate-icon"></div>
+    <p>PLEASE ROTATE YOUR DEVICE<br>TO LANDSCAPE MODE</p>
+  </div>
+
+  <section id="tapScreen" class="screen active">
+    <button class="btn" id="startTapBtn">[ CONNECT ]</button>
+  </section>
+
+  <section id="introScreen" class="screen">
+    <div id="introBox">
+      <div id="introText"></div>
+      <div id="introSub"></div>
+    </div>
+    <div id="surveyPrompt">
+      <h1>START SURVEY?</h1>
+      <div class="btn-row">
+        <button class="btn" id="surveyYes">YES</button>
+        <button class="btn" id="surveyNo">NO</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="gameScreen" class="screen">
+    <div id="counter">1 / 13</div>
+    <div id="photoFrame"><img id="photoImg" src="" alt=""></div>
+    <div id="gameControls">
+      <div id="questionTitle">TRUST HIM?</div>
+      <div class="btn-row">
+        <button class="btn" id="btnYes">YES</button>
+        <button class="btn" id="btnNo">NO</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="resultScreen" class="screen">
+    <h2 id="resultTitle">SURVEY COMPLETE</h2>
+    <div id="resultStats"></div>
+    <button class="btn" id="restartBtn">RETRY</button>
+  </section>
+
+  <section id="outroScreen" class="screen">
+    <div id="outroBox">
+      <div id="outroFrame"><img id="outroImg" src="" alt=""></div>
+      <div id="outroSpeaker"></div>
+      <div id="outroText"></div>
+      <div id="outroSub"></div>
+    </div>
+    <div id="outroEnded">RECORDING ENDED</div>
+    <button class="btn" id="outroRetryBtn">RETRY</button>
+  </section>
+
+  <section id="screamerScreen" class="screen">
+    <img id="screamerImg" src="./screamer.gif" alt="">
+    <button class="btn" id="screamerBtn">RETRY</button>
+  </section>
+
+  <script>
+    // Акт 1: новые альтернативы (из сетки 1000506800.png) + люди из 1-го акта
+    // gender: "him" | "her" | "it"
+    const BASE_CARDS = [
+      { src: "./alt1.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt2.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt3.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt4.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt5.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt6.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./human1.png", isHuman: true,  gender: "her", pos: "center 20%" },
+      { src: "./human2.png", isHuman: true,  gender: "her", pos: "center 20%" },
+      { src: "./human3.png", isHuman: true,  gender: "him", pos: "center 20%" },
+      { src: "./human4.png", isHuman: true,  gender: "her", pos: "center 20%" },
+      { src: "./human5.png", isHuman: true,  gender: "him", pos: "center 20%" },
+      { src: "./human6.jpg", isHuman: true,  gender: "him", pos: "center 20%" },
+      { src: "./human7.png", isHuman: true,  gender: "him", pos: "center 20%" }
+    ];
+
+    // Акт 2: новые люди (из сетки 1000506781.png) + альтернативы (включая соло-кадры)
+    const PHASE2_CARDS = [
+      { src: "./alt_wide.png",   isHuman: false, gender: "it",  pos: "center 25%" },
+      { src: "./alt_tall.png",   isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt1.png",       isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt2.png",       isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt3.png",       isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./alt6.png",       isHuman: false, gender: "it",  pos: "center 20%" },
+      { src: "./human2_1.png",   isHuman: true,  gender: "him", pos: "center 20%" },
+      { src: "./human2_2.png",   isHuman: true,  gender: "her", pos: "center 20%" },
+      { src: "./human2_3.png",   isHuman: true,  gender: "him", pos: "center 20%" },
+      { src: "./human2_4.png",   isHuman: true,  gender: "her", pos: "center 20%" },
+      { src: "./human2_5.png",   isHuman: true,  gender: "him", pos: "center 20%" },
+      { src: "./human2_6.png",   isHuman: true,  gender: "her", pos: "center 20%" },
+      { src: "./human2_7.png",   isHuman: true,  gender: "her", pos: "center 20%" }
+    ];
+
+    const FALLBACK_EXTS = [".png", ".jpg", ".jpeg", ".webp"];
+
+    let audioCtx = null, droneStarted = false;
+    const introSfx = new Audio("./intro.mp3");
+    const wrongSfx = new Audio("./wrong.mp3");
+    const screamerSfx = new Audio("./screamer.mp3");
+
+    function startDrone() {
+      if (droneStarted) return;
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc1 = audioCtx.createOscillator(), osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain(), filter = audioCtx.createBiquadFilter();
+        osc1.type = "sawtooth"; osc1.frequency.value = 46;
+        osc2.type = "triangle"; osc2.frequency.value = 48.5;
+        filter.type = "lowpass"; filter.frequency.value = 110;
+        gain.gain.value = 0.08;
+        osc1.connect(filter); osc2.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+        osc1.start(); osc2.start(); droneStarted = true;
+      } catch (e) {}
+    }
+
+    function flashGlitch() {
+      const el = document.getElementById("glitchFlash");
+      el.style.opacity = "0.28";
+      setTimeout(() => { el.style.opacity = "0"; }, 110);
+    }
+
+    const noiseCanvas = document.getElementById("noiseCanvas");
+    const nctx = noiseCanvas.getContext("2d");
+    function resizeNoise() {
+      noiseCanvas.width = Math.max(120, Math.floor(window.innerWidth / 4));
+      noiseCanvas.height = Math.max(120, Math.floor(window.innerHeight / 4));
+    }
+    resizeNoise();
+    window.addEventListener("resize", resizeNoise);
+    function drawNoise() {
+      const w = noiseCanvas.width, h = noiseCanvas.height;
+      const img = nctx.createImageData(w, h), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.random() * 255;
+        d[i] = d[i+1] = d[i+2] = v; d[i+3] = 255;
+      }
+      nctx.putImageData(img, 0, 0);
+      requestAnimationFrame(drawNoise);
+    }
+    requestAnimationFrame(drawNoise);
+
+    const screens = {
+      tap: document.getElementById("tapScreen"),
+      intro: document.getElementById("introScreen"),
+      game: document.getElementById("gameScreen"),
+      result: document.getElementById("resultScreen"),
+      outro: document.getElementById("outroScreen"),
+      screamer: document.getElementById("screamerScreen")
+    };
+    function showScreen(name) {
+      Object.values(screens).forEach(s => s.classList.remove("active"));
+      screens[name].classList.add("active");
+    }
+
+    function createSmoothTyper(enEl, ruEl) {
+      let raf = null;
+      let state = null;
+
+      function stop() {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = null;
+        }
+        state = null;
+      }
+
+      function start(enText, ruText, durationMs) {
+        stop();
+        const enChars = [...(enText || "")];
+        const ruChars = [...(ruText || "")];
+        const total = Math.max(450, durationMs || 2000);
+        const t0 = performance.now();
+
+        enEl.textContent = "";
+        ruEl.textContent = "";
+
+        if (!enChars.length && !ruChars.length) return;
+
+        state = { enChars, ruChars, total, t0 };
+        function tick(now) {
+          if (!state) return;
+          const p = Math.min(1, (now - state.t0) / state.total);
+          const eased = 1 - Math.pow(1 - p, 1.15);
+          enEl.textContent = state.enChars.slice(0, Math.floor(state.enChars.length * eased)).join("");
+          ruEl.textContent = state.ruChars.slice(0, Math.floor(state.ruChars.length * eased)).join("");
+          if (p < 1) {
+            raf = requestAnimationFrame(tick);
+          } else {
+            enEl.textContent = enText;
+            ruEl.textContent = ruText;
+            raf = null;
+            state = null;
+          }
+        }
+        raf = requestAnimationFrame(tick);
+      }
+
+      function finishNow(enText, ruText) {
+        stop();
+        enEl.textContent = enText || "";
+        ruEl.textContent = ruText || "";
+      }
+
+      return { start, stop, finishNow };
+    }
+
+    function runIntro() {
+      showScreen("intro");
+      const boxEl = document.getElementById("introBox");
+      const textEl = document.getElementById("introText");
+      const subEl = document.getElementById("introSub");
+      const promptEl = document.getElementById("surveyPrompt");
+      boxEl.style.display = "flex";
+      promptEl.style.display = "none";
+
+      const typer = createSmoothTyper(textEl, subEl);
+      typer.finishNow("", "");
+
+      let promptShown = false;
+      function showPrompt() {
+        if (promptShown) return;
+        promptShown = true;
+        typer.stop();
+        boxEl.style.display = "none";
+        promptEl.style.display = "flex";
+      }
+
+      const CUES = [
+        { at: 0.0,   end: 4.9,  text: "You have been selected to participate in an evaluation survey.", ru: "Вы были выбраны для участия в оценочном опросе." },
+        { at: 4.9,   end: 10.6, text: "The purpose of this procedure is to test your ability to distinguish a human being from an anomaly.", ru: "Цель этой процедуры — проверить вашу способность отличить человека от аномалии." },
+        { at: 10.6,  end: 12.2, text: "Take your time.", ru: "Не торопитесь." },
+        { at: 12.2,  end: 15.0, text: "Examine the photographs carefully.", ru: "Внимательно изучите фотографии." }
+      ];
+
+      let cueIdx = 0;
+      let rafId = null;
+      let audioFinished = false;
+      let lastCueDone = false;
+
+      function updateCues() {
+        if (promptShown) return;
+        const t = introSfx.currentTime || 0;
+        while (cueIdx < CUES.length && t >= CUES[cueIdx].at) {
+          const cue = CUES[cueIdx];
+          const spanMs = Math.max(700, (cue.end - cue.at) * 920);
+          typer.start(cue.text, cue.ru, spanMs);
+          if (cueIdx === CUES.length - 1) {
+            setTimeout(() => {
+              typer.finishNow(cue.text, cue.ru);
+              lastCueDone = true;
+              if (audioFinished) setTimeout(showPrompt, 600);
+            }, spanMs);
+          }
+          cueIdx++;
+        }
+        if (!audioFinished || !lastCueDone) {
+          rafId = requestAnimationFrame(updateCues);
+        }
+      }
+
+      introSfx.currentTime = 0;
+      introSfx.onended = () => {
+        audioFinished = true;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        const last = CUES[CUES.length - 1];
+        if (last) typer.finishNow(last.text, last.ru);
+        lastCueDone = true;
+        setTimeout(showPrompt, 600);
+      };
+      introSfx.onerror = () => {
+        audioFinished = true;
+        setTimeout(showPrompt, 900);
+      };
+      introSfx.play().catch(() => {
+        audioFinished = true;
+        setTimeout(showPrompt, 900);
+      });
+
+      rafId = requestAnimationFrame(updateCues);
+    }
+
+    const OUTRO_LINES = [
+      { id: "op1",     speaker: "OPERATOR",      photo: "./op.jpg",   audio: "./op1.mp3",     cutAfterMs: 3100, glitchAfter: true, text: "Evaluation complete. Subject logging out, transferring final data to—", ru: "Оценка завершена. Испытуемый выходит из системы, передаю финальные данные в…" },
+      { id: "alte1",   speaker: "ALTERNATIVE",   photo: "./alte.jpg", audio: "./alte1.mp3",   durationMs: 7200, text: "Oh, relax. Your little test subject isn't going anywhere. He spent thirteen whole minutes staring at glass.", ru: "О, расслабься. Твой мелкий подопытный никуда не денется. Он целых тринадцать минут пялился в стекло." },
+      { id: "op2",     speaker: "OPERATOR",      photo: "./op.jpg",   audio: "./op2.mp3",     durationMs: 5400, text: "You shouldn't be on this frequency. How did you even get past the perimeter?", ru: "Тебя не должно быть на этой частоте. Как ты вообще прошёл периметр?" },
+      { id: "alte2",   speaker: "ALTERNATIVE",   photo: "./alte.jpg", audio: "./alte2.mp3",   durationMs: 5600, text: "Perimeter? Please. He left the latch unlocked for me. So I practiced something warmer.", ru: "Периметр? Да ладно. Он сам оставил защёлку открытой. Так что я попрактиковался кое в чём потеплее." },
+      { id: "altemom", speaker: "MOTHER [MIMIC]", photo: "./alte.jpg", audio: "./altemom.mp3", durationMs: 6200, text: "Sweetie? Open the door... I brought tea. You've been sitting in the dark too long.", ru: "Милый? Открой дверь… Я принесла чай. Ты слишком долго сидишь в темноте." },
+      { id: "alte3",   speaker: "ALTERNATIVE",   photo: "./alte.jpg", audio: "./alte3.mp3",   durationMs: 6600, text: "Hear that? Right outside his door. He's gonna reach for the handle before he remembers he lives alone.", ru: "Слышишь? Прямо за его дверью. Он потянется к ручке ещё до того, как вспомнит, что живёт один." },
+      { id: "op3",     speaker: "OPERATOR",      photo: "./op.jpg",   audio: "./op3.mp3",     durationMs: 5600, text: "No. He's not opening anything. If it knocks—don't answer.", ru: "Нет. Он ничего не откроет. Если постучит — не открывай." },
+      { id: "op4gun",  speaker: "OPERATOR",      photo: "./op.jpg",   audio: "./op4gun.mp3",  durationMs: 1300, text: "", ru: "" }
+    ];
+
+    const BOSS_LINES = [
+      { id: "steps1",    speaker: "AUDIO LOG",   photo: "./alte.jpg", audio: "./steps.mp3",     durationMs: 2800, shake: false, glitchAfter: false, text: "[Heavy footsteps approaching down the corridor...]", ru: "[Тяжёлые шаги приближаются по коридору…]" },
+      { id: "shots1",    speaker: "OPERATOR",    photo: "./op.jpg",   audio: "./shots.mp3",     durationMs: 2400, shake: true,  glitchAfter: true,  text: "Contact! Taking fire—stay down! Reloading!", ru: "Контакт! Веду огонь — не высовывайся! Перезаряжаю!" },
+      { id: "alte_tank", speaker: "ALTERNATIVE", photo: "./alte.jpg", audio: "./alte_tank.mp3", durationMs: 4200, shake: false, glitchAfter: true,  text: "Keep pulling the trigger. Things like me don't bleed from lead.", ru: "Продолжай жать на курок. Таких, как я, свинцом не проймёшь." },
+      { id: "shots2",    speaker: "OPERATOR",    photo: "./op.jpg",   audio: "./gunshot2.mp3",  durationMs: 1800, shake: true,  glitchAfter: true,  text: "It's still coming—!", ru: "Оно всё ещё идёт —!" },
+      { id: "gore",      speaker: "SIGNAL LOST", photo: "./alte.jpg", audio: "./gore.mp3",      durationMs: 3600, shake: true,  glitchAfter: true,  text: "[Transmission interrupted: flesh tearing]", ru: "[Связь прервана: звук разрываемого мяса]" }
+    ];
+
+    let outroAudio = null;
+    let outroTimers = [];
+    let outroActive = false;
+
+    function clearOutroTimers() {
+      outroTimers.forEach(t => clearTimeout(t));
+      outroTimers = [];
+    }
+
+    function stopOutroAudio() {
+      outroActive = false;
+      clearOutroTimers();
+      if (outroAudio) {
+        outroAudio.pause();
+        outroAudio.currentTime = 0;
+        outroAudio = null;
+      }
+    }
+
+    function startOutro() {
+      stopOutroAudio();
+      outroActive = true;
+      showScreen("outro");
+
+      const box = document.getElementById("outroBox");
+      const frame = document.getElementById("outroFrame");
+      const img = document.getElementById("outroImg");
+      const speakerEl = document.getElementById("outroSpeaker");
+      const textEl = document.getElementById("outroText");
+      const subEl = document.getElementById("outroSub");
+      const endedEl = document.getElementById("outroEnded");
+      const retryBtn = document.getElementById("outroRetryBtn");
+
+      const outroTyper = createSmoothTyper(textEl, subEl);
+
+      box.style.display = "flex";
+      endedEl.style.display = "none";
+      retryBtn.style.display = "none";
+
+      let i = 0;
+      let lineSeq = 0;
+
+      function nextLine() {
+        if (!outroActive) return;
+        const seq = ++lineSeq;
+        clearOutroTimers();
+        if (outroAudio) {
+          outroAudio.onended = null;
+          outroAudio.onerror = null;
+          outroAudio.pause();
+          outroAudio = null;
+        }
+
+        if (i >= OUTRO_LINES.length) {
+          outroTyper.stop();
+          stopOutroAudio();
+          startGame(2);
+          return;
+        }
+        const line = OUTRO_LINES[i++];
+        speakerEl.textContent = line.speaker;
+
+        if (line.photo) {
+          img.src = line.photo;
+          frame.style.display = "block";
+        } else {
+          frame.style.display = "none";
+        }
+
+        let advanced = false;
+        let typingStarted = false;
+
+        const go = () => {
+          if (advanced || !outroActive || seq !== lineSeq) return;
+          advanced = true;
+          outroTyper.finishNow(line.text, line.ru);
+          clearOutroTimers();
+          if (outroAudio) {
+            outroAudio.onended = null;
+            outroAudio.onerror = null;
+            outroAudio.pause();
+            outroAudio = null;
+          }
+          if (line.glitchAfter) flashGlitch();
+          outroTimers.push(setTimeout(() => {
+            if (outroActive && seq === lineSeq) nextLine();
+          }, line.glitchAfter ? 420 : 240));
+        };
+
+        const fallbackMs = line.cutAfterMs || line.durationMs || 4800;
+
+        const beginTypingOnce = (ms) => {
+          if (typingStarted || advanced || seq !== lineSeq) return;
+          typingStarted = true;
+          outroTyper.start(line.text, line.ru, Math.max(500, ms));
+        };
+
+        const audio = new Audio(line.audio);
+        outroAudio = audio;
+
+        audio.addEventListener("loadedmetadata", () => {
+          if (seq !== lineSeq || advanced || typingStarted) return;
+          if (!line.cutAfterMs && Number.isFinite(audio.duration) && audio.duration > 0.5) {
+            beginTypingOnce(audio.duration * 880);
+          }
+        }, { once: true });
+
+        audio.onended = go;
+        audio.onerror = () => {
+          if (seq !== lineSeq || advanced) return;
+          beginTypingOnce(fallbackMs * 0.85);
+          outroTimers.push(setTimeout(go, fallbackMs));
+        };
+
+        if (line.cutAfterMs) {
+          beginTypingOnce(Math.max(400, line.cutAfterMs * 0.92));
+          outroTimers.push(setTimeout(go, line.cutAfterMs));
+        } else {
+          outroTimers.push(setTimeout(() => beginTypingOnce(fallbackMs * 0.85), 220));
+          outroTimers.push(setTimeout(go, fallbackMs + 7000));
+        }
+
+        audio.play().catch(() => {
+          if (seq !== lineSeq || advanced) return;
+          beginTypingOnce(fallbackMs * 0.85);
+          outroTimers.push(setTimeout(go, fallbackMs));
+        });
+      }
+
+      nextLine();
+    }
+
+    let deck = [], index = 0, correct = 0, wrong = 0, phase = 1;
+
+    function startGame(targetPhase = 1) {
+      phase = targetPhase;
+      introSfx.pause();
+      introSfx.currentTime = 0;
+      stopOutroAudio();
+
+      const sourceCards = phase === 2 ? PHASE2_CARDS : BASE_CARDS;
+      deck = [...sourceCards].sort(() => Math.random() - 0.5);
+      index = 0; correct = 0; wrong = 0;
+      showScreen("game"); renderCard();
+    }
+
+    function startBossOutro() {
+      stopOutroAudio();
+      outroActive = true;
+      showScreen("outro");
+
+      const box = document.getElementById("outroBox");
+      const frame = document.getElementById("outroFrame");
+      const img = document.getElementById("outroImg");
+      const speakerEl = document.getElementById("outroSpeaker");
+      const textEl = document.getElementById("outroText");
+      const subEl = document.getElementById("outroSub");
+      const endedEl = document.getElementById("outroEnded");
+      const retryBtn = document.getElementById("outroRetryBtn");
+
+      const bossTyper = createSmoothTyper(textEl, subEl);
+      box.style.display = "flex";
+      endedEl.style.display = "none";
+      retryBtn.style.display = "none";
+
+      let i = 0;
+      let lineSeq = 0;
+
+      function nextBossLine() {
+        if (!outroActive) return;
+        const seq = ++lineSeq;
+        clearOutroTimers();
+        if (outroAudio) {
+          outroAudio.onended = null;
+          outroAudio.onerror = null;
+          outroAudio.pause();
+          outroAudio = null;
+        }
+
+        if (i >= BOSS_LINES.length) {
+          bossTyper.stop();
+          box.style.display = "none";
+          endedEl.textContent = "OPERATOR LOST";
+          endedEl.style.display = "block";
+          retryBtn.style.display = "inline-block";
+          return;
+        }
+
+        const line = BOSS_LINES[i++];
+        speakerEl.textContent = line.speaker;
+        frame.classList.toggle("shake-frame", !!line.shake);
+
+        if (line.photo) {
+          img.src = line.photo;
+          frame.style.display = "block";
+        } else {
+          frame.style.display = "none";
+        }
+
+        let advanced = false;
+        let typingStarted = false;
+        const fallbackMs = line.durationMs || 3500;
+
+        const go = () => {
+          if (advanced || !outroActive || seq !== lineSeq) return;
+          advanced = true;
+          frame.classList.remove("shake-frame");
+          bossTyper.finishNow(line.text, line.ru);
+          clearOutroTimers();
+          if (outroAudio) {
+            outroAudio.onended = null;
+            outroAudio.onerror = null;
+            outroAudio.pause();
+            outroAudio = null;
+          }
+          if (line.glitchAfter) flashGlitch();
+          outroTimers.push(setTimeout(() => {
+            if (outroActive && seq === lineSeq) nextBossLine();
+          }, line.glitchAfter ? 360 : 220));
+        };
+
+        const beginTypingOnce = (ms) => {
+          if (typingStarted || advanced || seq !== lineSeq) return;
+          typingStarted = true;
+          bossTyper.start(line.text, line.ru, Math.max(500, ms));
+        };
+
+        const audio = new Audio(line.audio);
+        outroAudio = audio;
+
+        audio.addEventListener("loadedmetadata", () => {
+          if (seq !== lineSeq || advanced || typingStarted) return;
+          if (Number.isFinite(audio.duration) && audio.duration > 0.4) {
+            beginTypingOnce(audio.duration * 880);
+          }
+        }, { once: true });
+
+        audio.onended = go;
+        audio.onerror = () => {
+          if (seq !== lineSeq || advanced) return;
+          beginTypingOnce(fallbackMs * 0.85);
+          outroTimers.push(setTimeout(go, fallbackMs));
+        };
+
+        outroTimers.push(setTimeout(() => beginTypingOnce(fallbackMs * 0.85), 180));
+        outroTimers.push(setTimeout(go, fallbackMs + 5000));
+
+        audio.play().catch(() => {
+          if (seq !== lineSeq || advanced) return;
+          beginTypingOnce(fallbackMs * 0.85);
+          outroTimers.push(setTimeout(go, fallbackMs));
+        });
+      }
+
+      nextBossLine();
+    }
+
+    function getTrustQuestion(card) {
+      const g = (card.gender || (card.isHuman ? "him" : "it")).toLowerCase();
+      if (g === "her") return "TRUST HER?";
+      if (g === "it") return "TRUST IT?";
+      return "TRUST HIM?";
+    }
+
+    function renderCard() {
+      const card = deck[index];
+      const img = document.getElementById("photoImg");
+      const titleEl = document.getElementById("questionTitle");
+      const btnYes = document.getElementById("btnYes");
+      const btnNo = document.getElementById("btnNo");
+
+      titleEl.textContent = getTrustQuestion(card);
+      btnYes.textContent = "YES";
+      btnNo.textContent = "NO";
+
+      const base = card.src.replace(/\.[^/.]+$/, "");
+      let tried = [card.src];
+
+      img.onerror = () => {
+        const nextExt = FALLBACK_EXTS.find(ext => !tried.includes(base + ext));
+        if (nextExt) {
+          tried.push(base + nextExt);
+          img.src = base + nextExt;
+        } else {
+          img.onerror = null;
+        }
+      };
+
+      img.src = card.src;
+      img.style.objectPosition = card.pos || "center 20%";
+      document.getElementById("counter").textContent = `${index + 1} / ${deck.length}`;
+    }
+
+    function answer(trusted) {
+      const card = deck[index];
+      if (trusted === card.isHuman) {
+        correct++;
+      } else {
+        wrong++;
+        wrongSfx.currentTime = 0;
+        wrongSfx.play().catch(() => {});
+        if (navigator.vibrate) navigator.vibrate(40);
+      }
+
+      index++;
+      if (index < deck.length) renderCard(); else finishGame();
+    }
+
+    function finishGame() {
+      if (wrong > correct) {
+        showScreen("screamer");
+        document.getElementById("screamerBtn").style.display = "none";
+        screamerSfx.currentTime = 0; screamerSfx.play().catch(() => {});
+        if (navigator.vibrate) navigator.vibrate([200, 80, 300, 80, 400]);
+        setTimeout(() => { document.getElementById("screamerBtn").style.display = "inline-block"; }, 2500);
+      } else if (phase === 1) {
+        startOutro();
+      } else {
+        startBossOutro();
+      }
+    }
+
+    function restartAll() {
+      screamerSfx.pause(); screamerSfx.currentTime = 0;
+      document.getElementById("outroEnded").textContent = "RECORDING ENDED";
+      startGame(1);
+    }
+
+    document.getElementById("startTapBtn").addEventListener("click", () => { startDrone(); runIntro(); });
+    document.getElementById("surveyYes").addEventListener("click", () => startGame(1));
+    document.getElementById("surveyNo").addEventListener("click", () => { alert("REFUSAL NOT ACCEPTED."); startGame(1); });
+    document.getElementById("btnYes").addEventListener("click", () => answer(true));
+    document.getElementById("btnNo").addEventListener("click", () => answer(false));
+    document.getElementById("restartBtn").addEventListener("click", restartAll);
+    document.getElementById("outroRetryBtn").addEventListener("click", restartAll);
+    document.getElementById("screamerBtn").addEventListener("click", restartAll);
+  </script>
+</body>
+</html>
